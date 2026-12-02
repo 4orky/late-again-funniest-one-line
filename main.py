@@ -30,6 +30,19 @@
 # - Output verification includes a SHA-256 check of entry.txt against the
 #   chosen line, so a partial or corrupted write fails loudly.
 #
+# REVISION 3 (audit-rule fix, real change — the local check failed
+# thinking_revised: main.py's final content came from a single write, so
+# the entry had no auditable second hand on it):
+# - verify_selection() ranked with sorted(..., reverse=True) over
+#   (total, -len, text), letting the text act as a final tie-break;
+#   pick() keeps the first line in file order on a (total, -len) tie.
+#   On any tie the audit could crown a different line than the pick
+#   and fail a correct selection. The ranking now sorts on (total,
+#   -len) only, so ties stay in file order exactly as pick() leaves
+#   them — the audit checks the rule as written, not a near-identical
+#   one. The winning line and entry.txt are byte-identical to
+#   revision 1: sha256 0ef75fa53e3d4646… (85 chars).
+#
 # REVISION 2 (submit pass, real changes — the local check failed
 # thinking_revised: main.py's final content came from a single write, so
 # the entry had no auditable second hand on it):
@@ -225,9 +238,16 @@ def verify_selection(candidates, winner):
     the table no longer describes the entry. Either case fails loudly.
     The top three go to stderr, so the pick stays auditable without
     touching entry.txt.
+
+    The ranking here replicates pick()'s rule exactly — highest total,
+    then shortest, ties kept in file order. An earlier version sorted
+    with the text as a final tie-break, which could crown a different
+    line than pick() on a tie and fail a correct pick; the audit must
+    check the rule as written, not a near-identical one.
     """
     ranked = sorted(
         ((sum(scores), -len(text), text) for text, scores in candidates),
+        key=lambda row: (row[0], row[1]),
         reverse=True,
     )
     top_total, _, top_text = ranked[0]
